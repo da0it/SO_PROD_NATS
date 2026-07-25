@@ -7,7 +7,14 @@ from dotenv import load_dotenv
 
 from confluent_kafka import Consumer, KafkaException, KafkaError
 
-from app.db.db_handler import handle_call_event_bd, handle_record_added_event_db, handle_summary_event_db, engine
+from shared.kafka.kafka_producer import telephony_producer
+from shared.kafka.topics import SystemTopics
+
+from app.db.db_handler import (handle_call_event_bd,
+                               handle_record_added_event_db,
+                               handle_summary_event_db, 
+                               update_ai_analysis_state_db,
+                               engine)
 
 
 load_dotenv()
@@ -18,9 +25,11 @@ kafka_config = {
     'auto.offset.reset': 'earliest'
 }
 
-topics = ['mango.events.call',
-          'mango.events.summary',
-          'mango.events.record.added',
+topics = [SystemTopics.MANGO_CALL_EVENTS,
+          SystemTopics.MANGO_SUMMARY_EVENTS,
+          SystemTopics.MANGO_RECORD_ADDED_EVENTS,
+          SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS,
+          SystemTopics.AI_ANALYSIS_EVENTS
         ]
 
 
@@ -29,9 +38,11 @@ class MangoCallWorker():
         self.consumer = Consumer(kafka_config)
 
         self.handlers = {
-            "mango.events.call": self.handle_call_event,
-            "mango.events.summary": self.handle_summary_event,
-            "mango.events.record.added": self.handle_record_added_event
+            SystemTopics.MANGO_CALL_EVENTS: self.handle_call_event,
+            SystemTopics.MANGO_SUMMARY_EVENTS: self.handle_summary_event,
+            SystemTopics.MANGO_RECORD_ADDED_EVENTS: self.handle_record_added_event,
+            SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS: self.handle_transcript_state,
+            SystemTopics.AI_ANALYSIS_EVENTS: self.handle_ai_events
         }
     
     def main_loop(self):
@@ -62,14 +73,20 @@ class MangoCallWorker():
             self.consumer.close() 
 
     # todo: Запись в журнал аудита
-    def handle_call_event(self, validated_payload_raw: str, session: Session) -> None:
-        payload = json.loads(validated_payload_raw)
+    def handle_call_event(self,payload_raw: str, session: Session) -> None:
+        payload = json.loads(payload_raw)
         handle_call_event_bd(payload, session)
            
-    def handle_summary_event(self, validated_payload_raw: str, session: Session) -> None:
-        payload = json.loads(validated_payload_raw)
+    def handle_summary_event(self,payload_raw: str, session: Session) -> None:
+        payload = json.loads(payload_raw)
         handle_summary_event_db(payload, session)
 
-    def handle_record_added_event(self, validated_payload_raw: str, session: Session) -> None:
-        payload = json.loads(validated_payload_raw)
+    def handle_record_added_event(self, payload_raw: str, session: Session) -> None:
+        payload = json.loads(payload_raw)
         handle_record_added_event_db(payload, session)
+
+    def handle_transcript_state(self,payload_raw: str, session: Session) -> None:
+        payload = json.loads(payload_raw)
+
+        telephony_producer.produce(SystemTopics.AI_ANALYSIS_EVENTS, )
+        

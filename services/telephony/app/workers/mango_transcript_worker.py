@@ -2,6 +2,7 @@ import json, hashlib, os, httpx, asyncio, sys
 
 from httpx_retries import RetryTransport, Retry
 from confluent_kafka import Producer,Consumer, KafkaException, KafkaError
+from shared.kafka.topics import SystemTopics
 from app.db.db_handler import (handle_call_event_bd, 
                                handle_record_added_event_db, 
                                get_call_by_entry_id,
@@ -81,7 +82,7 @@ class MangoTranscriptWorker():
                 )
 
         
-        self.producer.produce(topic="mango.events.transcript.ready", value=response)
+        self.producer.produce(topic="mango.events.transcript.state", value=response)
 
  
     def request_transcript(self, session, recording_id: str) -> dict:

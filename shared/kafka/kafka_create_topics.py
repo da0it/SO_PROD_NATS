@@ -1,38 +1,18 @@
 from confluent_kafka.admin import AdminClient, NewTopic
 from confluent_kafka import KafkaException, KafkaError
 
+from topics import SystemTopics
+
 def create_kafka_topics() -> None:
     admin_client = AdminClient({
         "bootstrap.servers": "localhost:9092"
     })
 
-    SYSTEM_TOPICS = [
-
-    # Call state changes
-    "mango.events.call",
-
-    # Recording state changes
-    "mango.events.call.recording",
-
-    # Recording ended
-    "mango.events.summary",
-
-    # Recording is ready for download
-    "mango.events.record.added",
-
-    # Transcript state
-    "telephony.transcript.state"
-
-    # AI Analysis state
-    "ai.analysis.state"
-    
-    ]
-
     PARTITIONS_COUNT = 1
     REPLICATION_FACTOR = 1
     topics = []
 
-    for topic in SYSTEM_TOPICS:
+    for topic in SystemTopics:
         topics.append(
             NewTopic(
                 topic=topic,

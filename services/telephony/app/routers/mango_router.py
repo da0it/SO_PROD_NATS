@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Form
 
-from services.infrastructure.kafka.kafka_producer import produce_event
+from shared.kafka.kafka_producer import produce_event
 
 from fastapi import HTTPException
 from hashlib import sha256
