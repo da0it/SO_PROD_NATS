@@ -5,6 +5,7 @@ TranscriptEventType=Literal["telephony.transcript.ready",
                             "telephony.transcript.pending",
                             "telephony.transcript.failed"]
 
+
 class TranscriptStateChangedEvent(BaseEvent):
     event_type: Literal["telephony.transcript.ready"] = "telephony.transcript.ready"
     source: Literal["telephony"] = "telephony"

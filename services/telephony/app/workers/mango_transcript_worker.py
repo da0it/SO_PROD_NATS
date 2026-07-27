@@ -19,7 +19,7 @@ kafka_config = {
 }
 
 topics = [
-    "mango.events.record.added"
+    SystemTopics
 ]
 
 # Retry Policy
