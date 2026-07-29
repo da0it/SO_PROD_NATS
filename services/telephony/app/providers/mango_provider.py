@@ -1,11 +1,14 @@
+from typing import Any
 from fastapi import HTTPException
 from hashlib import sha256
-import hmac
+import hmac, json
+from app.providers.mango_schema import MangoSignedFormRequest
 
 class MangoProvider():
-    def __init__(self, VPBX_API_KEY = None, VPBX_API_SALT = None ):
+    def __init__(self, VPBX_API_KEY = None, VPBX_API_SALT = None, MANGO_TRANSCRIPTS_URL = None ):
         self.vpbx_api_key = VPBX_API_KEY
         self.vpbx_api_salt = VPBX_API_SALT
+        self.vpbx_transcripts_url = MANGO_TRANSCRIPTS_URL
 
     def mango_validate_request(self, vpbx_api_key, sign, raw_json) -> str:
         expected_key = self.vpbx_api_key
@@ -25,3 +28,16 @@ class MangoProvider():
             raise HTTPException(status_code=403, detail="Wrong Sign. Rejected")
         
         return raw_json
+    
+    def mango_sign_payload(self, payload: dict[str, Any]) -> MangoSignedFormRequest:
+        if not self.vpbx_api_key or not self.vpbx_api_salt:
+            raise HTTPException(status_code=500, detail="Mango API credentials are not configured")
+        
+        raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        sign = sha256(f"{self.vpbx_api_key}{raw_json}{self.vpbx_api_salt}".encode("utf-8")).hexdigest()
+
+        signed_request = MangoSignedFormRequest(vpbx_api_key=self.vpbx_api_key,
+                                        sign=sign,
+                                        raw_json=raw_json)
+        
+        return signed_request

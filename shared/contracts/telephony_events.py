@@ -1,15 +1,25 @@
 from typing import Literal
 from base import BaseEvent
+from pydantic import Field
+from datetime import datetime
 
-TranscriptEventType=Literal["telephony.transcript.ready",
-                            "telephony.transcript.pending",
-                            "telephony.transcript.failed"]
+TelephonyEventType = Literal["telephony.call.recieved"]
+RecordingEventType = Literal["telephony.record.added"]
 
-
-class TranscriptStateChangedEvent(BaseEvent):
-    event_type: Literal["telephony.transcript.ready"] = "telephony.transcript.ready"
+class TelephonyEvents(BaseEvent):
+    event_type: TelephonyEventType = "telephony.call.recieved"
     source: Literal["telephony"] = "telephony"
 
     entry_id: str
-    recording_id: str
-    transcript: str
+    sip_call_id: str
+    timestamp: int
+
+class RecordingEvents(BaseEvent):
+    event_type: RecordingEventType = "telephony.record.added"
+    source: Literal["telephony"] = "telephony"
+
+    user_id: str
+    entry_id: str
+    recording_id: str = Field(default=None)
+    timestamp: datetime = Field(default_factory=datetime.now())
+

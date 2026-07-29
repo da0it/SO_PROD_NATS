@@ -1,13 +1,11 @@
-import sys,os, hmac,json 
-from fastapi import HTTPException
-from hashlib import sha256
+import sys,json 
 from sqlmodel import Session
 
 from dotenv import load_dotenv
 
 from confluent_kafka import Consumer, KafkaException, KafkaError
 
-from shared.kafka.kafka_producer import telephony_producer
+from shared.kafka.kafka_producer import KafkaProducerClient
 from shared.kafka.topics import SystemTopics
 
 from app.db.db_handler import (handle_call_event_bd,
@@ -15,7 +13,6 @@ from app.db.db_handler import (handle_call_event_bd,
                                handle_summary_event_db, 
                                update_ai_analysis_state_db,
                                engine)
-
 
 load_dotenv()
 
@@ -32,10 +29,10 @@ topics = [SystemTopics.MANGO_CALL_EVENTS,
           SystemTopics.AI_ANALYSIS_EVENTS
         ]
 
-
 class MangoCallWorker():
     def __init__(self):
         self.consumer = Consumer(kafka_config)
+        self.producer = KafkaProducerClient(kafka_config)
 
         self.handlers = {
             SystemTopics.MANGO_CALL_EVENTS: self.handle_call_event,
@@ -84,9 +81,3 @@ class MangoCallWorker():
     def handle_record_added_event(self, payload_raw: str, session: Session) -> None:
         payload = json.loads(payload_raw)
         handle_record_added_event_db(payload, session)
-
-    def handle_transcript_state(self,payload_raw: str, session: Session) -> None:
-        payload = json.loads(payload_raw)
-
-        telephony_producer.produce(SystemTopics.AI_ANALYSIS_EVENTS, )
-        

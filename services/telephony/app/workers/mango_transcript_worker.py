@@ -1,14 +1,15 @@
-import json, hashlib, os, httpx, asyncio, sys 
+import json, hashlib, os, httpx, sys 
 
 from httpx_retries import RetryTransport, Retry
-from confluent_kafka import Producer,Consumer, KafkaException, KafkaError
+from confluent_kafka import Consumer, KafkaException, KafkaError
 from shared.kafka.topics import SystemTopics
-from app.db.db_handler import (handle_call_event_bd, 
-                               handle_record_added_event_db, 
-                               get_call_by_entry_id,
+from app.db.db_handler import (get_call_by_entry_id,
                                update_existing_call_db, 
                                engine)
 from app.db.db_models import TranscriptState
+
+from app.providers.mango_provider import MangoProvider
+from shared.kafka.kafka_producer import KafkaProducerClient
 
 from sqlmodel import Session
 
@@ -19,20 +20,23 @@ kafka_config = {
 }
 
 topics = [
-    SystemTopics
+    SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS
 ]
 
 # Retry Policy
 retry = Retry(total=5, total_timeout=30)
 transport = RetryTransport(retry=retry)
 
+mango_provider = MangoProvider(VPBX_API_KEY=os.getenv("VPBX_API_KEY"),
+                               VPBX_API_SALT=os.getenv("VPBX_API_SALT"),
+                               VPBX_TRANSCRIPTS_URL=os.getenv("MANGO_TRANSCRIPTS_URL"))
 
 class MangoTranscriptWorker():
     def __init__(self):
         self.consumer = Consumer(kafka_config)
-        self.producer = Producer(kafka_config)
+        self.producer = KafkaProducerClient(kafka_config)
         self.handlers = {
-            "mango.events.record.added": self.handle_transcript_event
+            SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value: self.handle_transcript_event
         }
     
     def main_loop(self):
@@ -71,26 +75,22 @@ class MangoTranscriptWorker():
             update_existing_call_db(call,
                                     session,
                                     payload=None,
-                                    params={"transcript_state": TranscriptState.READY},
+                                    params={"transcript_state": TranscriptState.READY.value},
                     )
             
         else:
             update_existing_call_db(call,
                                     session,
                                     payload=None,
-                                    params={"transcript_state": TranscriptState.FAILED},
+                                    params={"transcript_state": TranscriptState.FAILED.value},
                 )
 
         
-        self.producer.produce(topic="mango.events.transcript.state", value=response)
-
+        self.producer.produce_event(topic="mango.events.transcript.state", value=response)
  
-    def request_transcript(self, session, recording_id: str) -> dict:
-        api_key = os.getenv("VPBX_API_KEY")
-        salt = os.getenv("VPBX_API_SALT")
-        url = os.getenv("MANGO_TRANSCRIPTS_URL")
+    def request_transcript(self, recording_id: str) -> dict:
 
-        if not api_key or not salt or not url:
+        if not mango_provider.vpbx_api_key or not mango_provider.vpbx_api_salt or not mango_provider.vpbx_transcripts_url:
             raise RuntimeError("Mango API variables are not configured")
         
         if json.dumps([recording_id]):
@@ -99,16 +99,13 @@ class MangoTranscriptWorker():
             }
 
         raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-        sign = hashlib.sha256(f"{api_key}{raw_json}{salt}".encode("utf-8")).hexdigest()
+
+        signed_payload = mango_provider.mango_sign_payload(raw_json)
 
         with httpx.Client(transport=transport, timeout=20) as client:  
             response=client.post(
-                url,
-                data={
-                    "vpbx_api_key": api_key,
-                    "sign": sign,
-                    "json": raw_json,
-                },
+                mango_provider.vpbx_transcripts_url,
+                signed_payload
             )
 
             response.raise_for_status()

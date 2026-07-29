@@ -2,12 +2,11 @@ from typing import Annotated, Any
 from datetime import datetime, timezone
 
 import os
-import json
 
 from fastapi import Depends
 from sqlmodel import Session, create_engine, SQLModel, select
 
-from app.db.db_models import MangoCalls, RecordingState, AiAnalysisState
+from app.db.db_models import MangoCalls, AiAnalysisState
 
 engine = create_engine(os.getenv('SQLALCHEMY_TELEFONY_DATABASE_URL'))
 
