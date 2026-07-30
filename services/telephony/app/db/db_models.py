@@ -53,6 +53,7 @@ class MangoCalls(SQLModel, table=True):
 
 class MangoCallsUpdateData(SQLModel):
     recording_state: str | None = None
+    recording_id = str | None = None
     entry_result: str | None = None
     transcript_state: str | None = None
     ai_analysis_state: str | None = None

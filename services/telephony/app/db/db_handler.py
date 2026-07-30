@@ -6,7 +6,7 @@ import os
 from fastapi import Depends
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from app.db.db_models import MangoCalls, AiAnalysisState, TranscriptState, MangoCallsUpdateData
+from app.db.db_models import MangoCalls, AiAnalysisState, MangoCallsUpdateData, RecordingState
 from shared.contracts.telephony_events import TelephonyEvents
 from shared.contracts.transcript_events import TranscriptStateChangedEvent
 
@@ -30,9 +30,6 @@ class CallNotFoundForRecording(Exception):
 
 class CallNotFoundForTranscription(Exception):
     pass
-
-
-
 
 def get_call_by_sip_call_id(sip_call_id: str, session: SessionDep) -> MangoCalls | None:
     return session.exec(
@@ -121,14 +118,13 @@ def handle_record_added_event_db(payload: dict[str, Any], session: SessionDep) -
     if db_call is None:
         raise CallNotFoundForRecording
     
-    db_call.recording_ready = True
-    db_call.recording_id = payload["recording_id"]
-
-    session.add(db_call)
-    session.commit()
-    session.refresh(db_call)
-
-    return db_call
+    try:
+        update_data = MangoCallsUpdateData(recording_state=RecordingState.READY.value,)
+        updated_call = update_existing_call_db(db_call, update_data, session)
+    except Exception as e:
+        raise print(e)
+    
+    return updated_call
 
 ##
 ## TRANSCRIPT RELATED FUNCTIONS
