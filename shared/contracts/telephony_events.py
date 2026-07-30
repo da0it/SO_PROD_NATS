@@ -22,4 +22,3 @@ class RecordingEvents(BaseEvent):
     entry_id: str
     recording_id: str = Field(default=None)
     timestamp: datetime = Field(default_factory=datetime.now())
-

@@ -38,7 +38,7 @@ class EntryResult(int, Enum):
 class MangoCalls(SQLModel, table=True):
     __tablename__="mango_calls"
 
-    id: str = Field(primary_key=True)
+    id: str = Field(primary_key=True,unique=True)
     entry_id: str | None = None
     sip_call_id: str
     entry_result: int = Field(default=None)
@@ -50,6 +50,16 @@ class MangoCalls(SQLModel, table=True):
     external_ticket_link: str | None = None
     created_at: datetime
     updated_at: datetime = Field(default=None)
+
+class MangoCallsUpdateData(SQLModel):
+    recording_state: str | None = None
+    entry_result: str | None = None
+    transcript_state: str | None = None
+    ai_analysis_state: str | None = None
+    external_ticket_id: str | None = None
+    external_ticket_link: str | None = None
+    updated_at: datetime | None = None
+
 
 class CallTranscript(MangoCalls):
     transcript_result: str

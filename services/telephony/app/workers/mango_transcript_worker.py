@@ -2,14 +2,17 @@ import json, hashlib, os, httpx, sys
 
 from httpx_retries import RetryTransport, Retry
 from confluent_kafka import Consumer, KafkaException, KafkaError
-from shared.kafka.topics import SystemTopics
 from app.db.db_handler import (get_call_by_entry_id,
-                               update_existing_call_db, 
+                               handle_transcript_state_event_db,
                                engine)
 from app.db.db_models import TranscriptState
 
 from app.providers.mango_provider import MangoProvider
+
+from shared.kafka.topics import SystemTopics
 from shared.kafka.kafka_producer import KafkaProducerClient
+
+from shared.contracts.transcript_events import TranscriptStateChangedEvent, TranscriptRequested
 
 from sqlmodel import Session
 
@@ -20,7 +23,7 @@ kafka_config = {
 }
 
 topics = [
-    SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS
+    SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value
 ]
 
 # Retry Policy
@@ -36,7 +39,7 @@ class MangoTranscriptWorker():
         self.consumer = Consumer(kafka_config)
         self.producer = KafkaProducerClient(kafka_config)
         self.handlers = {
-            SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value: self.handle_transcript_event
+            SystemTopics.MANGO_RECORD_ADDED_EVENTS.value: self.handle_transcript_event
         }
     
     def main_loop(self):
@@ -65,28 +68,37 @@ class MangoTranscriptWorker():
         finally:
             self.consumer.close() 
     
-    def handle_transcript_event(self, session, payload: str = None):
+    def handle_transcript_event(self, session, payload: str = None) -> None:
         json_payload = json.loads(payload)
-        response = self.request_transcript(json_payload["recording_id"])
-        tried_to_update = 0
-        if response.get("result") == 1000 and response.get("data"):
-            call = get_call_by_entry_id(json_payload['entry_id'],session)
-            
-            update_existing_call_db(call,
-                                    session,
-                                    payload=None,
-                                    params={"transcript_state": TranscriptState.READY.value},
-                    )
-            
-        else:
-            update_existing_call_db(call,
-                                    session,
-                                    payload=None,
-                                    params={"transcript_state": TranscriptState.FAILED.value},
-                )
+        recording_id = json_payload["recording_id"]
+        response = self.request_transcript(recording_id)
 
-        
-        self.producer.produce_event(topic="mango.events.transcript.state", value=response)
+        data = response.get("data") or []
+        try:
+            if response.get("result") == 1000 and data:
+
+                transcript_item = data[0]
+
+                recording_id = transcript_item.get("recording_id")
+                phrases = transcript_item.get("phrases")
+
+                transcript_change = TranscriptStateChangedEvent(event_type="telephony.transcript.ready",
+                                                                transcript=phrases,
+                                                                recording_id=recording_id
+                                                                )
+                self.producer.produce_event(SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value, value=transcript_change)
+            else:
+                transcript_change = TranscriptStateChangedEvent(event_type="telephony.transcript.pending",
+                                                                recording_id=recording_id
+                                                                )
+                
+                self.producer.produce_event(SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value, value=transcript_change)
+        except:
+                transcript_change = TranscriptStateChangedEvent(event_type="telephony.transcript.failed",
+                                                                recording_id=recording_id,
+                                                                error_message=response.get("result")
+                                                                )
+                self.producer.produce_event(SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value, value=transcript_change)
  
     def request_transcript(self, recording_id: str) -> dict:
 
