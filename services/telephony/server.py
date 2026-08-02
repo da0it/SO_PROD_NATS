@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
-from app.routers.mango_router import mango_router
-from app.db.db_handler import create_db_and_tables
+from services.telephony.app.routers.mango_router import mango_router
+from services.telephony.app.db.db_handler import create_db_and_tables
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

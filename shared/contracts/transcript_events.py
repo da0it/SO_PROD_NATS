@@ -1,5 +1,5 @@
 from typing import Literal, Optional
-from base import BaseEvent
+from shared.contracts.base import BaseEvent
 
 TranscriptEventType=Literal["telephony.transcript.pending",
                             "telephony.transcript.ready",
@@ -15,7 +15,7 @@ class TranscriptStateChangedEvent(BaseEvent):
     source: Literal["telephony"] = "telephony"
 
     state: Literal["pending", "ready", "failed"] = "pending"
-    entry_id: str
+    entry_id: str | None = None
     recording_id: str
     transcript: Optional[str]
     error_message: Optional[str]

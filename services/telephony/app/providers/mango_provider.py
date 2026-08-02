@@ -2,13 +2,13 @@ from typing import Any
 from fastapi import HTTPException
 from hashlib import sha256
 import hmac, json
-from app.providers.mango_schema import MangoSignedFormRequest
+from services.telephony.app.providers.mango_schema import MangoSignedFormRequest
 
 class MangoProvider():
-    def __init__(self, VPBX_API_KEY = None, VPBX_API_SALT = None, MANGO_TRANSCRIPTS_URL = None ):
+    def __init__(self, VPBX_API_KEY = None, VPBX_API_SALT = None, VPBX_TRANSCRIPTS_URL = None ):
         self.vpbx_api_key = VPBX_API_KEY
         self.vpbx_api_salt = VPBX_API_SALT
-        self.vpbx_transcripts_url = MANGO_TRANSCRIPTS_URL
+        self.vpbx_transcripts_url = VPBX_TRANSCRIPTS_URL
 
     def mango_validate_request(self, vpbx_api_key, sign, raw_json) -> str:
         expected_key = self.vpbx_api_key

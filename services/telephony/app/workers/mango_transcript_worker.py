@@ -1,29 +1,27 @@
-import json, hashlib, os, httpx, sys 
+import json, os, httpx, sys 
 
 from httpx_retries import RetryTransport, Retry
 from confluent_kafka import Consumer, KafkaException, KafkaError
-from app.db.db_handler import (get_call_by_entry_id,
-                               handle_transcript_state_event_db,
-                               engine)
-from app.db.db_models import TranscriptState
+from app.db.db_handler import engine
+from services.telephony.app.db.db_models import TranscriptState
 
 from app.providers.mango_provider import MangoProvider
 
 from shared.kafka.topics import SystemTopics
 from shared.kafka.kafka_producer import KafkaProducerClient
 
-from shared.contracts.transcript_events import TranscriptStateChangedEvent, TranscriptRequested
+from shared.contracts.transcript_events import TranscriptStateChangedEvent
 
 from sqlmodel import Session
 
 kafka_config = {
     'bootstrap.servers': 'localhost:9092',
-    'group.id': 'telephony',
+    'group.id': 'transcript',
     'auto.offset.reset': 'earliest'
 }
 
 topics = [
-    SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value
+    SystemTopics.MANGO_RECORD_ADDED_EVENTS.value
 ]
 
 # Retry Policy
@@ -32,7 +30,7 @@ transport = RetryTransport(retry=retry)
 
 mango_provider = MangoProvider(VPBX_API_KEY=os.getenv("VPBX_API_KEY"),
                                VPBX_API_SALT=os.getenv("VPBX_API_SALT"),
-                               VPBX_TRANSCRIPTS_URL=os.getenv("MANGO_TRANSCRIPTS_URL"))
+                               VPBX_TRANSCRIPTS_URL=os.getenv("VPBX_TRANSCRIPTS_URL"))
 
 class MangoTranscriptWorker():
     def __init__(self):
@@ -74,32 +72,35 @@ class MangoTranscriptWorker():
         response = self.request_transcript(recording_id)
 
         data = response.get("data") or []
+
         try:
             if response.get("result") == 1000 and data:
-
                 transcript_item = data[0]
-
-                recording_id = transcript_item.get("recording_id")
                 phrases = transcript_item.get("phrases")
 
-                transcript_change = TranscriptStateChangedEvent(event_type="telephony.transcript.ready",
+                transcript_state_changed = TranscriptStateChangedEvent(event_type="telephony.transcript.ready",
+                                                                state=TranscriptState.READY,
                                                                 transcript=phrases,
                                                                 recording_id=recording_id
                                                                 )
-                self.producer.produce_event(SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value, value=transcript_change)
+                self.producer.produce_event(SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value, value=transcript_state_changed)
             else:
-                transcript_change = TranscriptStateChangedEvent(event_type="telephony.transcript.pending",
+                transcript_state_changed = TranscriptStateChangedEvent(event_type="telephony.transcript.pending",
+                                                                state=TranscriptState.PENDING,
                                                                 recording_id=recording_id
                                                                 )
                 
-                self.producer.produce_event(SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value, value=transcript_change)
+                self.producer.produce_event(SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value, value=transcript_state_changed)
         except:
-                transcript_change = TranscriptStateChangedEvent(event_type="telephony.transcript.failed",
+                transcript_state_changed = TranscriptStateChangedEvent(event_type="telephony.transcript.failed",
+                                                                state=TranscriptState.FAILED,
                                                                 recording_id=recording_id,
                                                                 error_message=response.get("result")
                                                                 )
-                self.producer.produce_event(SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value, value=transcript_change)
+                self.producer.produce_event(SystemTopics.TELEPHONY_TRANSCRIPT_EVENTS.value, value=transcript_state_changed)
  
+
+    # HTTP request to Mango API
     def request_transcript(self, recording_id: str) -> dict:
 
         if not mango_provider.vpbx_api_key or not mango_provider.vpbx_api_salt or not mango_provider.vpbx_transcripts_url:
@@ -110,9 +111,7 @@ class MangoTranscriptWorker():
                 "recording_id": json.dumps([recording_id], ensure_ascii=False)
             }
 
-        raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-
-        signed_payload = mango_provider.mango_sign_payload(raw_json)
+        signed_payload = mango_provider.mango_sign_payload(payload)
 
         with httpx.Client(transport=transport, timeout=20) as client:  
             response=client.post(

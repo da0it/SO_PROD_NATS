@@ -76,19 +76,21 @@ class CallStateWorker():
     def handle_call_event(self, payload_raw: str, session: Session) -> None:
         payload = json.loads(payload_raw)
         event = TelephonyEvents.model_validate(payload)
-
         handle_call_event_bd(event, session)
+
+    def handle_transcript_state_event(self, payload_raw: str, session: Session) -> None:
+        payload = json.loads(payload_raw)
+        transcript_change = TranscriptStateChangedEvent.model_validate(payload)
+        handle_transcript_state_event_db(transcript_change, session)
            
     def handle_summary_event(self,payload_raw: str, session: Session) -> None:
         payload = json.loads(payload_raw)
-        handle_call_event_bd(payload, session)
+        handle_summary_event_db(payload, session)
 
     def handle_record_added_event(self, payload_raw: str, session: Session) -> None:
         payload = json.loads(payload_raw)
         handle_record_added_event_db(payload, session)
 
-    def handle_transcript_state_event(self, payload_raw: str, session: Session) -> None:
+    def handle_ai_events(self, payload_raw: str, session:Session) -> None:
+        # Temporary dummy
         payload = json.loads(payload_raw)
-        transcript_change = TranscriptStateChangedEvent.model_validate(payload)
-
-        handle_transcript_state_event_db(transcript_change, session)

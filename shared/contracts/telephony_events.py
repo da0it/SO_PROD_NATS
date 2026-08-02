@@ -1,5 +1,5 @@
 from typing import Literal
-from base import BaseEvent
+from shared.contracts.base import BaseEvent
 from pydantic import Field
 from datetime import datetime
 

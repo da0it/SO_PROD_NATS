@@ -6,7 +6,7 @@ import os
 from fastapi import Depends
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from app.db.db_models import MangoCalls, AiAnalysisState, MangoCallsUpdateData, RecordingState
+from services.telephony.app.db.db_models import MangoCalls, AiAnalysisState, MangoCallsUpdateData, RecordingState
 from shared.contracts.telephony_events import TelephonyEvents
 from shared.contracts.transcript_events import TranscriptStateChangedEvent
 
@@ -21,15 +21,13 @@ SessionDep = Annotated[Session, Depends(get_session)]
 def create_db_and_tables():
     SQLModel.metadata.create_all(engine)
 
-def get_session():
-    with Session(engine) as session:
-        yield session
-
 class CallNotFoundForRecording(Exception):
     pass
 
 class CallNotFoundForTranscription(Exception):
     pass
+
+
 
 def get_call_by_sip_call_id(sip_call_id: str, session: SessionDep) -> MangoCalls | None:
     return session.exec(
@@ -52,6 +50,21 @@ def get_call_by_recording_id(recording_id: str, session: SessionDep) -> MangoCal
         )
     ).one_or_none()
 
+# Helper Function To Extract new data from event
+
+def build_update_data(call: MangoCalls, event: TelephonyEvents) -> MangoCallsUpdateData:
+    update = {}
+
+    event_data = event.model_dump(exclude_unset=True)
+
+    for field_name, new_value in event_data.items():
+        if hasattr(call, field_name):
+            old_value = getattr(call, field_name)
+            if old_value != new_value:
+                update[field_name] = new_value
+
+    return MangoCallsUpdateData(**update)
+
 ##
 ## CALL EVENT RELATED FUNCTIONS
 ##
@@ -59,10 +72,13 @@ def get_call_by_recording_id(recording_id: str, session: SessionDep) -> MangoCal
 def handle_call_event_bd(event: TelephonyEvents, session: SessionDep):
     call = get_call_by_entry_id(event.entry_id, session)
     if call is not None:
-       return update_existing_call_db(call, session)
+       update_data = build_update_data(call, event)
+       return update_existing_call_db(call, update_data, session)
     else: 
-        new_call = MangoCalls(entry_id=event.entry_id,
-                              sip_call_id=event.sip_call_id
+        new_call = MangoCalls(id=None,
+                              entry_id=event.entry_id,
+                              sip_call_id=event.sip_call_id,
+                              created_at=None
                               )
         return create_call_db(new_call, session)
 
@@ -104,8 +120,8 @@ def handle_summary_event_db(payload: dict[str, Any] | None,
             update_data = MangoCallsUpdateData(entry_result=call_final_state)
             update_existing_call_db(db_call, update_data, session)
 
-        except Exception as e:
-            raise print(e)
+        except Exception:
+            raise
     return db_call
 
 ##
@@ -119,7 +135,9 @@ def handle_record_added_event_db(payload: dict[str, Any], session: SessionDep) -
         raise CallNotFoundForRecording
     
     try:
-        update_data = MangoCallsUpdateData(recording_state=RecordingState.READY.value,)
+        update_data = MangoCallsUpdateData(recording_state=RecordingState.READY.value, 
+                                           recording_id=payload["recording_id"]
+                                           )
         updated_call = update_existing_call_db(db_call, update_data, session)
     except Exception as e:
         raise print(e)
@@ -138,7 +156,7 @@ def handle_transcript_state_event_db(transcript_event: TranscriptStateChangedEve
     if db_call is None:
         raise CallNotFoundForRecording
     try:
-        update_data = MangoCallsUpdateData(transcript_state=transcript_event.state)
+        update_data = build_update_data(db_call, transcript_event)
         updated_call = update_existing_call_db(db_call, update_data, session)
     except Exception as e:
         raise print(e)
@@ -148,6 +166,7 @@ def handle_transcript_state_event_db(transcript_event: TranscriptStateChangedEve
 ## 
 ## AI ANALYSIS STATE
 ##
+
 def update_ai_analysis_state_db(payload: dict[str, Any], session: SessionDep) -> MangoCalls:
     db_call = get_call_by_entry_id(payload["entry_id"], session)
 

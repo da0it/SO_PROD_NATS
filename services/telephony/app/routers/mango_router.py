@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Form
 
-from app.providers.mango_provider import MangoProvider
+from services.telephony.app.providers.mango_provider import MangoProvider
 from shared.kafka.kafka_producer import KafkaProducerClient
 from shared.kafka.topics import SystemTopics
 

@@ -8,11 +8,6 @@ import os,json
 
 load_dotenv()
 
-class RecordingState(str, Enum):
-    STARTED="started"
-    CONTINUED="continued"
-    COMPLETED="completed"
-
 class TranscriptState(str, Enum):
     PENDING="pending"
     NOT_READY="not ready"
@@ -51,9 +46,9 @@ class MangoCalls(SQLModel, table=True):
     created_at: datetime
     updated_at: datetime = Field(default=None)
 
-class MangoCallsUpdateData(SQLModel):
+class MangoCallsUpdateData(BaseModel):
     recording_state: str | None = None
-    recording_id = str | None = None
+    recording_id: str | None = None
     entry_result: str | None = None
     transcript_state: str | None = None
     ai_analysis_state: str | None = None
@@ -62,13 +57,13 @@ class MangoCallsUpdateData(SQLModel):
     updated_at: datetime | None = None
 
 
-class CallTranscript(MangoCalls):
+class CallTranscript(BaseModel):
     transcript_result: str
     ai_analysis_state: str = Field(default=AiAnalysisState.PENDING)
     names: dict[str, Any] | None = None
     phrases: dict[str, Any] | None = None
 
-class AiResult(SQLModel):
+class AiResult(BaseModel):
     entry_id: str
     llm_summary: dict[str, Any] | None = None
     call_intent_id: str | None = None
