@@ -1,7 +1,6 @@
 import sys,os, hmac,json 
 from sqlmodel import Session
 from dotenv import load_dotenv
-import array
 
 from confluent_kafka import Consumer, KafkaException, KafkaError
 
