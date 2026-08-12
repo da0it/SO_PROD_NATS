@@ -1,0 +1,11 @@
+from enum import IntEnum
+
+
+class CallPurpose(IntEnum):
+    SPAM = 10
+    PRODUCT_AND_LICENSE_CONSULTATION = 30
+    EDUCATION_AND_CERTIFICATION = 40
+    PUBLIC_EVENTS = 50
+    COLLABORATION_OFFERS = 60
+    CONTACT_REQUEST = 65
+    OTHER = 70
